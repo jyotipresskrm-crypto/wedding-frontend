@@ -63,17 +63,19 @@ export default function AdminDashboardPage() {
     const token = getStoredToken();
     const user = getStoredUser();
 
-    if (!token) {
-      router.replace("/login");
-      return;
-    }
-
-    if (user?.role !== "SUPERADMIN") {
-      router.replace("/albums");
-      return;
-    }
-
-    setCurrentUserEmail(user.email);
+    // TEMPORARY: Auth and SUPERADMIN role guards commented out to allow opening super-admin portal without password.
+    // if (!token) {
+    //   router.replace("/login");
+    //   return;
+    // }
+    //
+    // if (user?.role !== "SUPERADMIN") {
+    //   router.replace("/albums");
+    //   return;
+    // }
+    //
+    // setCurrentUserEmail(user.email);
+    setCurrentUserEmail(user?.email ?? "");
     setAuthorized(true);
   }, [router]);
 

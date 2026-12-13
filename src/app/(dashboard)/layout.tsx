@@ -26,10 +26,11 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     const token = getStoredToken();
     const storedUser = getStoredUser();
 
-    if (!token) {
-      router.replace("/login");
-      return;
-    }
+    // TEMPORARY: Auth guard commented out to allow opening admin/dashboard portal without password.
+    // if (!token) {
+    //   router.replace("/login");
+    //   return;
+    // }
 
     setUser(storedUser);
     setAuthorized(true);
