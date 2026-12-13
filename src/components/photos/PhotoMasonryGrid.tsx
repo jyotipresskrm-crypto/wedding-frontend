@@ -29,16 +29,17 @@ interface PhotoMasonryGridProps {
   allowSelection?: boolean;
   selectionDisabled?: boolean;
   allowDownload?: boolean;
+  getPhotoFolder?: (photo: ClientPhotoResponseDTO) => string | null;
 }
 
 const SELECTION_BADGE: Record<
   SelectionState,
   { label: string; variant: "secondary" | "success" | "warning" | "destructive" }
 > = {
-  PENDING: { label: "Pending", variant: "secondary" },
+  PENDING: { label: "Non Selected", variant: "secondary" },
   SELECT: { label: "Selected", variant: "warning" },
   APPROVED: { label: "Approved", variant: "success" },
-  REJECTED: { label: "Rejected", variant: "destructive" },
+  REJECTED: { label: "Non Selected", variant: "secondary" },
 };
 
 export function PhotoMasonryGrid({
@@ -52,6 +53,7 @@ export function PhotoMasonryGrid({
   allowSelection = true,
   selectionDisabled = false,
   allowDownload = true,
+  getPhotoFolder,
 }: PhotoMasonryGridProps) {
   return (
     <div className="columns-1 gap-4 sm:columns-2 md:columns-3 lg:columns-4">
@@ -61,6 +63,7 @@ export function PhotoMasonryGrid({
           photo.selectionState === "SELECT" ||
           photo.selectionState === "APPROVED";
         const badge = SELECTION_BADGE[photo.selectionState];
+        const folderName = getPhotoFolder ? getPhotoFolder(photo) : null;
         const aspectRatio =
           photo.width && photo.height
             ? `${photo.width} / ${photo.height}`
@@ -124,22 +127,33 @@ export function PhotoMasonryGrid({
               </div>
             ) : null}
 
-            {/* Top-right status badge */}
-            {photo.selectionState !== "PENDING" ? (
-              <div className="absolute right-2.5 top-2.5 z-10">
-                <Badge
-                  variant={badge.variant}
-                  className="bg-background/90 backdrop-blur-sm"
-                >
-                  {photo.selectionState === "APPROVED" ? (
-                    <Check className="h-3 w-3" />
-                  ) : photo.selectionState === "REJECTED" ? (
-                    <X className="h-3 w-3" />
-                  ) : (
-                    <Heart className="h-3 w-3 fill-current" />
-                  )}
-                  {badge.label}
-                </Badge>
+            {/* Top-right status & folder badges */}
+            {photo.selectionState === "SELECT" ||
+            photo.selectionState === "APPROVED" ||
+            folderName ? (
+              <div className="absolute right-2.5 top-2.5 z-10 flex flex-wrap items-center justify-end gap-1">
+                {folderName ? (
+                  <Badge
+                    variant="outline"
+                    className="bg-background/90 text-[10px] backdrop-blur-sm"
+                  >
+                    {folderName}
+                  </Badge>
+                ) : null}
+                {photo.selectionState === "SELECT" ||
+                photo.selectionState === "APPROVED" ? (
+                  <Badge
+                    variant={badge.variant}
+                    className="bg-background/90 backdrop-blur-sm"
+                  >
+                    {photo.selectionState === "APPROVED" ? (
+                      <Check className="h-3 w-3" />
+                    ) : (
+                      <Heart className="h-3 w-3 fill-current" />
+                    )}
+                    {badge.label}
+                  </Badge>
+                ) : null}
               </div>
             ) : null}
 

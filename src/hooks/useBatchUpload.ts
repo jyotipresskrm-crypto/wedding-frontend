@@ -298,7 +298,7 @@ export function useBatchUpload(albumId: string) {
   );
 
   const enqueueFiles = useCallback(
-    async (files: File[]) => {
+    async (files: File[], targetFolder?: string | null) => {
       const imageFiles = files.filter((file) =>
         file.type.startsWith("image/")
       );
@@ -310,15 +310,23 @@ export function useBatchUpload(albumId: string) {
       }
       if (imageFiles.length === 0) return;
 
-      const newItems: UploadQueueItem[] = imageFiles.map((file) => ({
-        localId: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
-        file,
-        originalFileName: file.name,
-        relativePath: getRelativePath(file),
-        fileSize: file.size,
-        progress: 0,
-        status: "queued",
-      }));
+      const cleanFolder = targetFolder?.trim() || null;
+
+      const newItems: UploadQueueItem[] = imageFiles.map((file) => {
+        const existingPath = getRelativePath(file);
+        const relativePath =
+          existingPath ??
+          (cleanFolder ? `${cleanFolder}/${file.name}` : undefined);
+        return {
+          localId: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+          file,
+          originalFileName: file.name,
+          relativePath,
+          fileSize: file.size,
+          progress: 0,
+          status: "queued",
+        };
+      });
 
       setQueue((prev) => [...newItems, ...prev]);
 

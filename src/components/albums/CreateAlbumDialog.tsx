@@ -122,11 +122,24 @@ export function CreateAlbumDialog({
             </div>
           ) : null}
 
+ <div className="space-y-2">
+            <Label htmlFor="client-title">Client Name</Label>
+            <Input
+              id="client-title"
+              placeholder="Ex : Ajay Kumar"
+              autoFocus
+              disabled={isPending}
+              {...register("title")}
+            />
+            {errors.title ? (
+              <p className="text-xs text-destructive">{errors.title.message}</p>
+            ) : null}
+          </div>
           <div className="space-y-2">
             <Label htmlFor="album-title">Album title</Label>
             <Input
               id="album-title"
-              placeholder="e.g., Aarav & Meera — Udaipur Reception"
+              placeholder="Ex : Aarav weds Meera"
               autoFocus
               disabled={isPending}
               {...register("title")}

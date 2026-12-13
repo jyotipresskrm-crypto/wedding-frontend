@@ -73,98 +73,92 @@ export function AlbumCard({
           </div>
         )}
 
-        <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
-          {album.shareEnabled ? (
-            <Badge
-              variant="success"
-              className="bg-background/85 backdrop-blur-sm"
-            >
-              <Globe className="h-3 w-3" />
-              Shared
-            </Badge>
-          ) : (
-            <Badge
-              variant="secondary"
-              className="bg-background/85 text-muted-foreground backdrop-blur-sm"
-            >
-              <Lock className="h-3 w-3" />
-              Private
-            </Badge>
-          )}
-          {album.selectionSubmitted ? (
-            <Badge
-              variant="warning"
-              className="bg-background/90 backdrop-blur-sm"
-            >
-              <CheckCircle2 className="h-3 w-3" />
-              Submitted
-            </Badge>
-          ) : null}
-        </div>
       </Link>
 
-      <div className="flex flex-1 flex-col justify-between p-5">
-        <div className="flex items-start justify-between gap-3">
-          <Link href={`/albums/${album.id}`} className="min-w-0 flex-1">
-            <h3 className="truncate font-serif text-lg font-medium tracking-tight text-foreground transition-colors group-hover:text-foreground/80">
-              {album.title}
-            </h3>
-          </Link>
+     <div className="flex flex-1 flex-col justify-between p-5">
+  <div className="flex items-start justify-between gap-3">
+    <Link href={`/albums/${album.id}`} className="min-w-0 flex-1">
+      <h3 className="truncate font-serif text-lg font-medium tracking-tight text-foreground transition-colors group-hover:text-foreground/80">
+        {album.title}
+      </h3>
+    </Link>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Actions for ${album.title}`}
-                className="-mr-1.5 -mt-1 h-8 w-8 shrink-0 text-muted-foreground"
-              >
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => onShare(album)}>
-                <Share2 className="h-4 w-4" />
-                Share settings
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onRename(album)}>
-                <Pencil className="h-4 w-4" />
-                Rename album
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => onDelete(album)}
-                className="text-destructive focus:text-destructive"
-              >
-                <Trash2 className="h-4 w-4" />
-                Delete album
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+    {/* Right side: Badges + Action Menu */}
+    <div className="flex shrink-0 items-center gap-1.5">
+      {album.shareEnabled ? (
+        <Badge variant="success">
+          <Globe className="h-3 w-3" />
+          Shared
+        </Badge>
+      ) : (
+        <Badge variant="secondary">
+          <Lock className="h-3 w-3" />
+          Private
+        </Badge>
+      )}
+      {album.selectionSubmitted ? (
+        <Badge variant="warning">
+          <CheckCircle2 className="h-3 w-3" />
+          Submitted
+        </Badge>
+      ) : null}
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-1">
-              <Heart className="h-3.5 w-3.5 text-rose-500" />
-              {totalPhotos !== undefined
-                ? `${selectedCount} / ${totalPhotos}`
-                : `${selectedCount} / —`}
-              {album.maxSelectionLimit != null
-                ? ` (Max ${album.maxSelectionLimit})`
-                : ""}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Eye className="h-3.5 w-3.5" />
-              {album.viewCount ?? 0}
-            </span>
-          </div>
-          <span className="inline-flex items-center gap-1">
-            <Calendar className="h-3.5 w-3.5" />
-            {formatDate(album.createdAt)}
-          </span>
-        </div>
-      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Actions for ${album.title}`}
+            className="-mr-1.5 h-8 w-8 shrink-0 text-muted-foreground"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => onShare(album)}>
+            <Share2 className="h-4 w-4" />
+            Share settings
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => onRename(album)}>
+            <Pencil className="h-4 w-4" />
+            Rename album
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={() => onDelete(album)}
+            className="text-destructive focus:text-destructive"
+          >
+            <Trash2 className="h-4 w-4" />
+            Delete album
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  </div>
+
+  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="inline-flex items-center gap-1">
+        <Heart className="h-3.5 w-3.5 text-rose-500" />
+        {totalPhotos !== undefined
+          ? `${selectedCount} / ${totalPhotos}`
+          : `${selectedCount} / —`}
+        {album.maxSelectionLimit != null
+          ? ` (Max ${album.maxSelectionLimit})`
+          : ""}
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <Eye className="h-3.5 w-3.5" />
+        {album.viewCount ?? 0}
+      </span>
+    </div>
+    <span className="inline-flex items-center gap-1">
+      <Calendar className="h-3.5 w-3.5" />
+      {formatDate(album.createdAt)}
+    </span>
+  </div>
+</div>
+
     </motion.article>
   );
 }
