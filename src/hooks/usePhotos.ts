@@ -45,6 +45,179 @@ export const photoKeys = {
     ] as const,
 };
 
+const LOCAL_PHOTOS_PREFIX = "lumiere_local_photos_";
+const localPhotosMemory = new Map<string, ClientPhotoResponseDTO[]>();
+
+export function readLocalPhotos(albumId: string): ClientPhotoResponseDTO[] {
+  const mem = localPhotosMemory.get(albumId);
+  if (mem) return mem;
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(`${LOCAL_PHOTOS_PREFIX}${albumId}`);
+    const parsed = raw ? (JSON.parse(raw) as ClientPhotoResponseDTO[]) : [];
+    localPhotosMemory.set(albumId, parsed);
+    return parsed;
+  } catch {
+    return [];
+  }
+}
+
+export function addLocalPhotos(
+  albumId: string,
+  newPhotos: ClientPhotoResponseDTO[]
+): ClientPhotoResponseDTO[] {
+  const updated = [...newPhotos, ...readLocalPhotos(albumId)];
+  localPhotosMemory.set(albumId, updated);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(
+        `${LOCAL_PHOTOS_PREFIX}${albumId}`,
+        JSON.stringify(updated)
+      );
+    } catch {
+      // Fallback to in-memory store if localStorage quota is full
+    }
+    try {
+      const albumsRaw = window.localStorage.getItem("lumiere_local_albums");
+      if (albumsRaw) {
+        const albums = JSON.parse(albumsRaw) as AlbumResponseDTO[];
+        const nextAlbums = albums.map((a) =>
+          a.id === albumId ? { ...a, totalPhotos: updated.length } : a
+        );
+        window.localStorage.setItem(
+          "lumiere_local_albums",
+          JSON.stringify(nextAlbums)
+        );
+      }
+    } catch {
+      // Ignore album count sync error
+    }
+  }
+  return updated;
+}
+
+export function updateLocalPhotoStatus(
+  albumId: string,
+  photoId: string,
+  status: SelectionState,
+  comment?: string | null
+): ClientPhotoResponseDTO | null {
+  let updatedItem: ClientPhotoResponseDTO | null = null;
+  const updated = readLocalPhotos(albumId).map((p) => {
+    if (p.id !== photoId) return p;
+    updatedItem = {
+      ...p,
+      selectionState: status,
+      clientComment: comment !== undefined ? comment : p.clientComment,
+    };
+    return updatedItem;
+  });
+  localPhotosMemory.set(albumId, updated);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(
+        `${LOCAL_PHOTOS_PREFIX}${albumId}`,
+        JSON.stringify(updated)
+      );
+    } catch {
+      // Ignore storage errors
+    }
+    try {
+      const selectedCount = updated.filter(
+        (p) => p.selectionState === "SELECT"
+      ).length;
+      const albumsRaw = window.localStorage.getItem("lumiere_local_albums");
+      if (albumsRaw) {
+        const albums = JSON.parse(albumsRaw) as AlbumResponseDTO[];
+        const nextAlbums = albums.map((a) =>
+          a.id === albumId ? { ...a, selectedCount } : a
+        );
+        window.localStorage.setItem(
+          "lumiere_local_albums",
+          JSON.stringify(nextAlbums)
+        );
+      }
+    } catch {
+      // Ignore album count sync error
+    }
+  }
+  return updatedItem;
+}
+
+export function removeLocalPhotos(
+  albumId: string,
+  photoIds: string[]
+): ClientPhotoResponseDTO[] {
+  const removeSet = new Set(photoIds);
+  const updated = readLocalPhotos(albumId).filter((p) => !removeSet.has(p.id));
+  localPhotosMemory.set(albumId, updated);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(
+        `${LOCAL_PHOTOS_PREFIX}${albumId}`,
+        JSON.stringify(updated)
+      );
+    } catch {
+      // Ignore storage errors
+    }
+    try {
+      const albumsRaw = window.localStorage.getItem("lumiere_local_albums");
+      if (albumsRaw) {
+        const albums = JSON.parse(albumsRaw) as AlbumResponseDTO[];
+        const nextAlbums = albums.map((a) =>
+          a.id === albumId ? { ...a, totalPhotos: updated.length } : a
+        );
+        window.localStorage.setItem(
+          "lumiere_local_albums",
+          JSON.stringify(nextAlbums)
+        );
+      }
+    } catch {
+      // Ignore album count sync error
+    }
+  }
+  return updated;
+}
+
+function findLocalAlbumByShareToken(token: string): AlbumResponseDTO | null {
+  if (typeof window === "undefined" || !token) return null;
+  try {
+    const raw = window.localStorage.getItem("lumiere_local_albums");
+    if (!raw) return null;
+    const albums = JSON.parse(raw) as AlbumResponseDTO[];
+    return albums.find((a) => a.shareToken === token) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function buildLocalPhotoPage(
+  albumId: string,
+  page: number,
+  size: number,
+  selectionState?: SelectionState
+): SpringPage<ClientPhotoResponseDTO> {
+  const all = readLocalPhotos(albumId);
+  const filtered = selectionState
+    ? all.filter((p) => p.selectionState === selectionState)
+    : all;
+  const start = page * size;
+  const content = filtered.slice(start, start + size);
+  const totalElements = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalElements / size));
+  return {
+    content,
+    totalElements,
+    totalPages,
+    size,
+    number: page,
+    numberOfElements: content.length,
+    first: page === 0,
+    last: page >= totalPages - 1,
+    empty: content.length === 0,
+  };
+}
+
 export function useAlbumPhotos(
   albumId: string,
   page: number,
@@ -53,8 +226,10 @@ export function useAlbumPhotos(
 ) {
   return useQuery({
     queryKey: photoKeys.albumPage(albumId, page, size, selectionState),
-    queryFn: () =>
-      photoService.getAlbumPhotos(albumId, { page, size, selectionState }),
+    // TEMPORARY: Server call commented out to read locally uploaded photos.
+    // queryFn: () =>
+    //   photoService.getAlbumPhotos(albumId, { page, size, selectionState }),
+    queryFn: async () => buildLocalPhotoPage(albumId, page, size, selectionState),
     enabled: Boolean(albumId),
     placeholderData: keepPreviousData,
   });
@@ -69,12 +244,20 @@ export function usePublicAlbumPhotos(
 ) {
   return useQuery({
     queryKey: photoKeys.publicAlbumPage(token, page, size, selectionState),
-    queryFn: () =>
-      albumService.getPublicSharedAlbumPhotos(token, {
-        page,
-        size,
-        selectionState,
-      }),
+    // TEMPORARY: Server call commented out to read locally shared album photos.
+    // queryFn: () =>
+    //   albumService.getPublicSharedAlbumPhotos(token, {
+    //     page,
+    //     size,
+    //     selectionState,
+    //   }),
+    queryFn: async () => {
+      const album = findLocalAlbumByShareToken(token);
+      if (!album) {
+        return buildLocalPhotoPage("", page, size, selectionState);
+      }
+      return buildLocalPhotoPage(album.id, page, size, selectionState);
+    },
     enabled: Boolean(token) && enabled,
     placeholderData: keepPreviousData,
   });
@@ -84,7 +267,17 @@ export function useUpdatePhotoStatus(albumId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({
+    // TEMPORARY: Server call commented out so photo selection works locally offline.
+    // mutationFn: ({
+    //   photoId,
+    //   status,
+    //   comment,
+    // }: {
+    //   photoId: string;
+    //   status: SelectionState;
+    //   comment?: string | null;
+    // }) => photoService.updatePhotoStatus(photoId, status, comment),
+    mutationFn: async ({
       photoId,
       status,
       comment,
@@ -92,7 +285,44 @@ export function useUpdatePhotoStatus(albumId: string) {
       photoId: string;
       status: SelectionState;
       comment?: string | null;
-    }) => photoService.updatePhotoStatus(photoId, status, comment),
+    }) => {
+      const updated = updateLocalPhotoStatus(albumId, photoId, status, comment);
+      if (updated) return updated;
+
+      // Fallback: if HMR cleared localPhotosMemory and localStorage quota was full,
+      // find the photo in React Query cache and sync it back without failing.
+      const pages = queryClient.getQueriesData<
+        SpringPage<ClientPhotoResponseDTO>
+      >({ queryKey: photoKeys.album(albumId) });
+      for (const [, pageData] of pages) {
+        const match = pageData?.content.find((item) => item.id === photoId);
+        if (match) {
+          const next: ClientPhotoResponseDTO = {
+            ...match,
+            selectionState: status,
+            clientComment: comment !== undefined ? comment : match.clientComment,
+          };
+          const merged = [
+            next,
+            ...readLocalPhotos(albumId).filter((p) => p.id !== photoId),
+          ];
+          localPhotosMemory.set(albumId, merged);
+          return next;
+        }
+      }
+
+      // Final fallback: never fail offline toggle
+      return {
+        id: photoId,
+        thumbnailUrl: null,
+        originalFileName: "",
+        relativePath: null,
+        selectionState: status,
+        clientComment: comment ?? null,
+        width: null,
+        height: null,
+      } satisfies ClientPhotoResponseDTO;
+    },
     onMutate: async ({ photoId, status, comment }) => {
       await queryClient.cancelQueries({ queryKey: photoKeys.album(albumId) });
       await queryClient.cancelQueries({ queryKey: albumKeys.detail(albumId) });
@@ -189,7 +419,18 @@ export function useUpdatePublicPhotoSelection(token: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({
+    // TEMPORARY: Server call commented out to save public client selections locally.
+    // mutationFn: ({
+    //   photoId,
+    //   status,
+    //   comment,
+    // }: {
+    //   photoId: string;
+    //   status: SelectionState;
+    //   comment?: string | null;
+    // }) =>
+    //   albumService.updatePublicPhotoSelection(token, photoId, status, comment),
+    mutationFn: async ({
       photoId,
       status,
       comment,
@@ -197,8 +438,40 @@ export function useUpdatePublicPhotoSelection(token: string) {
       photoId: string;
       status: SelectionState;
       comment?: string | null;
-    }) =>
-      albumService.updatePublicPhotoSelection(token, photoId, status, comment),
+    }) => {
+      const album = findLocalAlbumByShareToken(token);
+      if (!album) throw new Error("Shared gallery not found");
+      if (
+        status === "SELECT" &&
+        album.maxSelectionLimit != null &&
+        album.maxSelectionLimit > 0
+      ) {
+        const currentSelected = readLocalPhotos(album.id).filter(
+          (p) => p.selectionState === "SELECT" && p.id !== photoId
+        ).length;
+        if (currentSelected >= album.maxSelectionLimit) {
+          throw new ApiError({
+            status: 400,
+            errorCode: "SELECTION_LIMIT_REACHED",
+            message: `Maximum selection limit of ${album.maxSelectionLimit} photos reached.`,
+            timestamp: new Date().toISOString(),
+            requestId: `local-${Date.now()}`,
+          });
+        }
+      }
+      const updated = updateLocalPhotoStatus(album.id, photoId, status, comment);
+      if (updated) return updated;
+      return {
+        id: photoId,
+        thumbnailUrl: null,
+        originalFileName: "",
+        relativePath: null,
+        selectionState: status,
+        clientComment: comment ?? null,
+        width: null,
+        height: null,
+      } satisfies ClientPhotoResponseDTO;
+    },
     onMutate: async ({ photoId, status, comment }) => {
       await queryClient.cancelQueries({
         queryKey: photoKeys.publicAlbum(token),
@@ -323,7 +596,11 @@ export function useDeletePhoto(albumId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (photoId: string) => photoService.deletePhoto(photoId),
+    // TEMPORARY: Server call commented out to delete locally stored photos.
+    // mutationFn: (photoId: string) => photoService.deletePhoto(photoId),
+    mutationFn: async (photoId: string) => {
+      removeLocalPhotos(albumId, [photoId]);
+    },
     onSuccess: (_data, photoId) => {
       queryClient.setQueriesData<SpringPage<ClientPhotoResponseDTO>>(
         { queryKey: photoKeys.album(albumId) },
@@ -337,6 +614,8 @@ export function useDeletePhoto(albumId: string) {
             : old
       );
       void queryClient.invalidateQueries({ queryKey: photoKeys.album(albumId) });
+      void queryClient.invalidateQueries({ queryKey: albumKeys.detail(albumId) });
+      void queryClient.invalidateQueries({ queryKey: albumKeys.list() });
       toast.success("Photo deleted");
     },
     onError: (error) => {
@@ -349,10 +628,17 @@ export function useDeletePhotosBatch(albumId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (photoIds: string[]) =>
-      photoService.deletePhotosBatch({ albumId, photoIds }),
+    // TEMPORARY: Server call commented out to batch delete locally stored photos.
+    // mutationFn: (photoIds: string[]) =>
+    //   photoService.deletePhotosBatch({ albumId, photoIds }),
+    mutationFn: async (photoIds: string[]) => {
+      removeLocalPhotos(albumId, photoIds);
+      return { message: "Deleted", deletedCount: photoIds.length };
+    },
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: photoKeys.album(albumId) });
+      void queryClient.invalidateQueries({ queryKey: albumKeys.detail(albumId) });
+      void queryClient.invalidateQueries({ queryKey: albumKeys.list() });
       toast.success(
         `Deleted ${res.deletedCount} ${res.deletedCount === 1 ? "photo" : "photos"}`
       );

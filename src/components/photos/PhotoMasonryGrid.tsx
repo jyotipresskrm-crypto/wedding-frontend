@@ -157,91 +157,99 @@ export function PhotoMasonryGrid({
               </div>
             ) : null}
 
-            {/* Bottom bar with filename, comment indicator, and quick actions */}
-            <figcaption className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-2 px-3 py-2.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100">
-              <div className="flex min-w-0 items-center gap-1.5 text-white">
-                <span className="truncate text-xs font-medium drop-shadow-xs">
-                  {photo.originalFileName}
-                </span>
-                {photo.clientComment ? (
-                  <MessageSquare
-                    className="h-3.5 w-3.5 shrink-0 text-white/90"
-                    aria-label="Has comment"
-                  />
-                ) : null}
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1">
-                {allowSelection && onQuickStatusChange ? (
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    disabled={selectionDisabled}
-                    title={
-                      selectionDisabled
-                        ? "Selection is locked"
-                        : isFavorited
-                          ? "Remove selection"
-                          : "Select photo"
-                    }
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      if (selectionDisabled) return;
-                      onQuickStatusChange(
-                        photo,
-                        isFavorited ? "PENDING" : "SELECT"
+            {/* Left-side Download & Delete buttons */}
+            <div className="absolute bottom-2.5 left-2.5 z-10 flex items-center gap-1.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100">
+              {allowDownload && photo.thumbnailUrl ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  title="Download photo"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (photo.thumbnailUrl) {
+                      void triggerFileDownload(
+                        photo.thumbnailUrl,
+                        photo.originalFileName
                       );
-                    }}
-                    className="h-7 w-7 rounded-full bg-black/45 text-white hover:bg-black/70 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    <Heart
-                      className={cn(
-                        "h-3.5 w-3.5",
-                        isFavorited && "fill-rose-500 text-rose-500"
-                      )}
-                    />
-                  </Button>
-                ) : null}
+                    }
+                  }}
+                  className="h-8 w-8 rounded-full bg-black/55 text-white shadow-md hover:bg-black/80 hover:text-white"
+                >
+                  <Download className="h-4 w-4" />
+                </Button>
+              ) : null}
 
-                {allowDownload && photo.thumbnailUrl ? (
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    title="Download photo"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      if (photo.thumbnailUrl) {
-                        void triggerFileDownload(
-                          photo.thumbnailUrl,
-                          photo.originalFileName
-                        );
-                      }
-                    }}
-                    className="h-7 w-7 rounded-full bg-black/45 text-white hover:bg-black/70 hover:text-white"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                  </Button>
-                ) : null}
+              {mode === "photographer" && onDeletePhoto ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  title="Delete photo"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDeletePhoto(photo);
+                  }}
+                  className="h-8 w-8 rounded-full bg-black/55 text-white shadow-md hover:bg-destructive hover:text-white"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              ) : null}
 
-                {mode === "photographer" && onDeletePhoto ? (
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    title="Delete photo"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onDeletePhoto(photo);
-                    }}
-                    className="h-7 w-7 rounded-full bg-black/45 text-white hover:bg-destructive hover:text-white"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                ) : null}
+              {photo.clientComment ? (
+                <MessageSquare
+                  className="ml-0.5 h-3.5 w-3.5 shrink-0 text-white/90 drop-shadow-xs"
+                  aria-label="Has comment"
+                />
+              ) : null}
+            </div>
+
+            {/* Right-side larger Select (Heart) button */}
+            {allowSelection && onQuickStatusChange ? (
+              <div
+                className={cn(
+                  "absolute bottom-2.5 right-2.5 z-10 transition-opacity duration-200",
+                  isFavorited
+                    ? "opacity-100"
+                    : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                )}
+              >
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  disabled={selectionDisabled}
+                  title={
+                    selectionDisabled
+                      ? "Selection is locked"
+                      : isFavorited
+                        ? "Remove selection"
+                        : "Select photo"
+                  }
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (selectionDisabled) return;
+                    onQuickStatusChange(
+                      photo,
+                      isFavorited ? "PENDING" : "SELECT"
+                    );
+                  }}
+                  className={cn(
+                    "h-9 w-9 rounded-full shadow-md transition-transform duration-200 hover:scale-110 disabled:cursor-not-allowed disabled:opacity-45",
+                    isFavorited
+                      ? "bg-rose-500 text-white hover:bg-rose-600"
+                      : "bg-black/60 text-white hover:bg-black/80 hover:text-white"
+                  )}
+                >
+                  <Heart
+                    className={cn(
+                      "h-4.5 w-4.5",
+                      isFavorited && "fill-current"
+                    )}
+                  />
+                </Button>
               </div>
-            </figcaption>
+            ) : null}
           </motion.figure>
         );
       })}

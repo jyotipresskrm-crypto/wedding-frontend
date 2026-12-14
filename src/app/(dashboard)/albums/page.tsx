@@ -1,10 +1,21 @@
 "use client";
 
-import { FolderHeart, Loader2, Plus, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+  Check,
+  CheckCircle2,
+  Clock,
+  FolderHeart,
+  ImagePlus,
+  Loader2,
+  Plus,
+  Search,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { AlbumCard } from "@/components/albums/AlbumCard";
 import { CreateAlbumDialog } from "@/components/albums/CreateAlbumDialog";
 import { ShareLinkDialog } from "@/components/albums/ShareLinkDialog";
+import { CelebrationBoom } from "@/components/common/CelebrationBoom";
 import { EmptyState } from "@/components/common/EmptyState";
 import { AlbumsGridSkeleton } from "@/components/common/PageSkeleton";
 import { Button } from "@/components/ui/button";
@@ -18,7 +29,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAlbums, useDeleteAlbum } from "@/hooks/useAlbums";
+import { useAlbumPhotos } from "@/hooks/usePhotos";
+import { getAlbumCover, setAlbumCover } from "@/lib/album-cover";
 import { getErrorMessage } from "@/lib/api-client";
+import { generateWebPThumbnail } from "@/lib/image-processor";
 import type { AlbumResponseDTO } from "@/types/album.types";
 
 export default function AlbumsPage() {
@@ -26,6 +40,7 @@ export default function AlbumsPage() {
   const deleteAlbumMutation = useDeleteAlbum();
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "COMPLETE">("ALL");
   const [createOpen, setCreateOpen] = useState(false);
   const [editingAlbum, setEditingAlbum] = useState<AlbumResponseDTO | null>(
     null
@@ -36,13 +51,73 @@ export default function AlbumsPage() {
   const [deletingAlbum, setDeletingAlbum] = useState<AlbumResponseDTO | null>(
     null
   );
+  const [coverAlbum, setCoverAlbum] = useState<AlbumResponseDTO | null>(null);
+  const coverFileInputRef = useRef<HTMLInputElement>(null);
+  const [boomKey, setBoomKey] = useState(0);
+  const boomTimerRef = useRef<number | null>(null);
+
+  const { data: coverPhotosPage, isLoading: coverPhotosLoading } = useAlbumPhotos(
+    coverAlbum?.id ?? "",
+    0,
+    50
+  );
+  const coverPhotos = coverPhotosPage?.content ?? [];
+  const activeCoverUrl = coverAlbum ? getAlbumCover(coverAlbum.id) : null;
+
+  useEffect(() => {
+    const handleBoom = () => {
+      if (boomTimerRef.current !== null) {
+        window.clearTimeout(boomTimerRef.current);
+      }
+      setBoomKey((prev) => prev + 1);
+      boomTimerRef.current = window.setTimeout(() => {
+        setBoomKey(0);
+      }, 3400);
+    };
+    window.addEventListener("album-created-boom", handleBoom);
+    return () => {
+      window.removeEventListener("album-created-boom", handleBoom);
+      if (boomTimerRef.current !== null) {
+        window.clearTimeout(boomTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleUploadCustomCover = async (file: File) => {
+    if (!coverAlbum) return;
+    try {
+      const processed = await generateWebPThumbnail(file);
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result);
+        setAlbumCover(coverAlbum.id, dataUrl);
+        toast.success(`Cover updated for "${coverAlbum.title}"! ✨`);
+        setCoverAlbum(null);
+      };
+      reader.readAsDataURL(processed.blob);
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Could not process cover photo"));
+    }
+  };
+
+  const albumStats = useMemo(() => {
+    const list = albums ?? [];
+    const total = list.length;
+    const complete = list.filter((album) => album.selectionSubmitted).length;
+    const pending = total - complete;
+    return { total, pending, complete };
+  }, [albums]);
 
   const filteredAlbums = useMemo(() => {
     const list = albums ?? [];
     const term = searchQuery.trim().toLowerCase();
-    if (!term) return list;
-    return list.filter((album) => album.title.toLowerCase().includes(term));
-  }, [albums, searchQuery]);
+    return list.filter((album) => {
+      if (statusFilter === "PENDING" && album.selectionSubmitted) return false;
+      if (statusFilter === "COMPLETE" && !album.selectionSubmitted) return false;
+      if (!term) return true;
+      return album.title.toLowerCase().includes(term);
+    });
+  }, [albums, searchQuery, statusFilter]);
 
   const handleConfirmDelete = async () => {
     if (!deletingAlbum) return;
@@ -52,14 +127,18 @@ export default function AlbumsPage() {
 
   return (
     <div className="space-y-8">
+      <CelebrationBoom boomKey={boomKey} />
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h1 className="font-serif text-3xl font-medium tracking-tight text-foreground">
-            Wedding Albums
+          <h1 className="font-sans text-3xl font-bold tracking-tight text-foreground">
+            Wedding Albums{" "}
+            <span className="inline-block animate-float-gentle" aria-hidden="true">
+              💕
+            </span>
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage client collections, upload photo batches, and control public
-            share links.
+            Curate timeless love stories, upload photo batches, and share
+            romantic client galleries.
           </p>
         </div>
 
@@ -72,6 +151,84 @@ export default function AlbumsPage() {
           <Plus className="h-4 w-4" />
           New album
         </Button>
+      </div>
+
+      {/* 3-part Album Summary & Filter Bar */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => setStatusFilter("ALL")}
+          className={`group relative flex items-center justify-between overflow-hidden rounded-2xl border p-5 text-left transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-lg active:scale-[0.98] ${statusFilter === "ALL"
+            ? "border-rose-400 bg-rose-50/95 shadow-md ring-2 ring-rose-300/70 dark:border-rose-500/60 dark:bg-rose-950/30"
+            : "border-rose-200/80 bg-rose-50/60 hover:border-rose-300 dark:border-rose-900/40 dark:bg-rose-950/15"
+            }`}
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/45 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full dark:via-white/10"
+          />
+          <div className="relative">
+            <p className="text-base font-semibold uppercase tracking-wider text-rose-700 sm:text-lg dark:text-rose-300">
+              Total Album
+            </p>
+            <p className="mt-1 origin-left font-sans text-2xl font-medium tracking-tight text-rose-950 transition-transform duration-300 group-hover:scale-105 dark:text-rose-100">
+              {albumStats.total}
+            </p>
+          </div>
+          <span className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-rose-100 text-rose-600 transition-transform duration-300 ease-out group-hover:scale-110 group-hover:rotate-6 dark:bg-rose-900/50 dark:text-rose-300">
+            <FolderHeart className="h-5 w-5" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter("PENDING")}
+          className={`group relative flex items-center justify-between overflow-hidden rounded-2xl border p-5 text-left transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-lg active:scale-[0.98] ${statusFilter === "PENDING"
+            ? "border-amber-400 bg-amber-50/95 shadow-md ring-2 ring-amber-300/70 dark:border-amber-500/60 dark:bg-amber-950/30"
+            : "border-amber-200/80 bg-amber-50/60 hover:border-amber-300 dark:border-amber-900/40 dark:bg-amber-950/15"
+            }`}
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/45 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full dark:via-white/10"
+          />
+          <div className="relative">
+            <p className="text-base font-semibold uppercase tracking-wider text-amber-700 sm:text-lg dark:text-amber-300">
+              Pending Album
+            </p>
+            <p className="mt-1 origin-left font-sans text-2xl font-medium tracking-tight text-amber-950 transition-transform duration-300 group-hover:scale-105 dark:text-amber-100">
+              {albumStats.pending}
+            </p>
+          </div>
+          <span className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-600 transition-transform duration-300 ease-out group-hover:scale-110 group-hover:rotate-6 dark:bg-amber-900/50 dark:text-amber-300">
+            <Clock className="h-5 w-5" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter("COMPLETE")}
+          className={`group relative flex items-center justify-between overflow-hidden rounded-2xl border p-5 text-left transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-lg active:scale-[0.98] ${statusFilter === "COMPLETE"
+            ? "border-emerald-400 bg-emerald-50/95 shadow-md ring-2 ring-emerald-300/70 dark:border-emerald-500/60 dark:bg-emerald-950/30"
+            : "border-emerald-200/80 bg-emerald-50/60 hover:border-emerald-300 dark:border-emerald-900/40 dark:bg-emerald-950/15"
+            }`}
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/45 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full dark:via-white/10"
+          />
+          <div className="relative">
+            <p className="text-base font-semibold uppercase tracking-wider text-emerald-700 sm:text-lg dark:text-emerald-300">
+              Complete Album
+            </p>
+            <p className="mt-1 origin-left font-sans text-2xl font-medium tracking-tight text-emerald-950 transition-transform duration-300 group-hover:scale-105 dark:text-emerald-100">
+              {albumStats.complete}
+            </p>
+          </div>
+          <span className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600 transition-transform duration-300 ease-out group-hover:scale-110 group-hover:rotate-6 dark:bg-emerald-900/50 dark:text-emerald-300">
+            <CheckCircle2 className="h-5 w-5" />
+          </span>
+        </button>
       </div>
 
       {albums && albums.length > 0 ? (
@@ -142,6 +299,7 @@ export default function AlbumsPage() {
                 setEditingAlbum(target);
                 setCreateOpen(true);
               }}
+              onChangeCover={(target) => setCoverAlbum(target)}
               onDelete={(target) => setDeletingAlbum(target)}
             />
           ))}
@@ -164,6 +322,116 @@ export default function AlbumsPage() {
           if (!open) setSharingAlbum(null);
         }}
       />
+
+      <Dialog
+        open={Boolean(coverAlbum)}
+        onOpenChange={(open) => {
+          if (!open) setCoverAlbum(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="font-sans text-xl font-bold">
+              Change Album Cover
+            </DialogTitle>
+            <DialogDescription>
+              Pick any photo from{" "}
+              <span className="font-medium text-foreground">
+                {coverAlbum?.title}
+              </span>{" "}
+              or upload a custom cover image directly.
+            </DialogDescription>
+          </DialogHeader>
+
+          <input
+            ref={coverFileInputRef}
+            type="file"
+            accept="image/jpeg,image/jpg,image/png,image/webp"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) {
+                void handleUploadCustomCover(file);
+              }
+              event.target.value = "";
+            }}
+          />
+
+          <div className="max-h-[55vh] overflow-y-auto py-1">
+            {coverPhotosLoading ? (
+              <div className="flex items-center justify-center py-10 text-xs text-muted-foreground">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Loading album photos...
+              </div>
+            ) : coverPhotos.length === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-10 text-center">
+                <p className="text-sm font-medium text-foreground">
+                  No photos uploaded in this album yet
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Upload a cover photo directly from your computer below.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
+                {coverPhotos.map((photo) => {
+                  if (!photo.thumbnailUrl) return null;
+                  const isActive = activeCoverUrl === photo.thumbnailUrl;
+                  return (
+                    <button
+                      key={photo.id}
+                      type="button"
+                      onClick={() => {
+                        if (!coverAlbum || !photo.thumbnailUrl) return;
+                        setAlbumCover(coverAlbum.id, photo.thumbnailUrl);
+                        toast.success(
+                          `Cover updated for "${coverAlbum.title}"! ✨`
+                        );
+                        setCoverAlbum(null);
+                      }}
+                      className={`group relative aspect-[4/3] overflow-hidden rounded-xl border transition-all cursor-pointer ${
+                        isActive
+                          ? "border-rose-500 ring-2 ring-rose-400"
+                          : "border-border hover:border-rose-300"
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={photo.thumbnailUrl}
+                        alt={photo.originalFileName}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                      {isActive ? (
+                        <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-white shadow-xs">
+                          <Check className="h-3 w-3" />
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => coverFileInputRef.current?.click()}
+            >
+              <ImagePlus className="h-4 w-4" />
+              Upload Cover from PC
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setCoverAlbum(null)}
+            >
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={Boolean(deletingAlbum)}

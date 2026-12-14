@@ -2,30 +2,34 @@
 
 import {
   ArrowLeft,
+  BookOpen,
   Calendar,
   CheckCircle2,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
+  Columns2,
   Eye,
   Folder,
   FolderInput,
   FolderPlus,
   Globe,
   Heart,
+  ImagePlus,
   Images,
   Loader2,
   Lock,
   MessageSquare,
   Pencil,
   RotateCcw,
+  Search,
   Share2,
   Trash2,
   X,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AlbumExportControls } from "@/components/albums/AlbumExportControls";
 import { CreateAlbumDialog } from "@/components/albums/CreateAlbumDialog";
@@ -35,7 +39,9 @@ import {
   AlbumDetailHeaderSkeleton,
   PhotoGridSkeleton,
 } from "@/components/common/PageSkeleton";
+import { AlbumBookViewDialog } from "@/components/photos/AlbumBookViewDialog";
 import { BatchUploadDropzone } from "@/components/photos/BatchUploadDropzone";
+import { ComparePhotosDialog } from "@/components/photos/ComparePhotosDialog";
 import { LightboxModal } from "@/components/photos/LightboxModal";
 import { PhotoMasonryGrid } from "@/components/photos/PhotoMasonryGrid";
 import { UploadQueuePanel } from "@/components/photos/UploadQueuePanel";
@@ -84,7 +90,8 @@ const PAGE_SIZE = 50;
 const FILTER_TABS: Array<{ label: string; value: SelectionState | "ALL" }> = [
   { label: "All", value: "ALL" },
   { label: "Selected", value: "SELECT" },
-  { label: "Approved", value: "APPROVED" },
+  // TEMPORARY: Approved tab commented out as requested.
+  // { label: "Approved", value: "APPROVED" },
   { label: "Non Selected", value: "PENDING" },
 ];
 
@@ -112,6 +119,10 @@ export default function AlbumDetailPage() {
     "ALL"
   );
   const [activeFolder, setActiveFolder] = useState<string>("ALL");
+  const [filenameSearch, setFilenameSearch] = useState("");
+  const [showFolderPopup, setShowFolderPopup] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [bookViewOpen, setBookViewOpen] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const [newFolderError, setNewFolderError] = useState<string | null>(null);
@@ -121,6 +132,7 @@ export default function AlbumDetailPage() {
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteAlbumOpen, setDeleteAlbumOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingPhotoDelete>(null);
+  const addMoreInputRef = useRef<HTMLInputElement>(null);
 
   const activeFilter = statusFilter === "ALL" ? undefined : statusFilter;
 
@@ -143,6 +155,16 @@ export default function AlbumDetailPage() {
   const deleteAlbumMutation = useDeleteAlbum();
   const reopenSelectionMutation = useReopenSelection(albumId);
 
+  useEffect(() => {
+    if (activeFolder === "ALL" || activeFolder === "__UNCATEGORIZED__") {
+      setShowFolderPopup(false);
+      return;
+    }
+    setShowFolderPopup(true);
+    const timer = window.setTimeout(() => setShowFolderPopup(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [activeFolder]);
+
   const {
     queue,
     isUploading,
@@ -158,6 +180,7 @@ export default function AlbumDetailPage() {
   const totalElements = photosPage?.totalElements ?? 0;
   const totalPages = photosPage?.totalPages ?? 0;
   const totalPhotosCount = album?.totalPhotos ?? totalElements;
+  const hasUploadedPhotos = totalPhotosCount > 0 || photos.length > 0;
   const selectedCount = album?.selectedCount ?? 0;
   const commentedCount = useMemo(
     () => photos.filter((p) => Boolean(p.clientComment?.trim())).length,
@@ -187,12 +210,19 @@ export default function AlbumDetailPage() {
   }, [getPhotoFolder, photos]);
 
   const visiblePhotos = useMemo(() => {
-    if (activeFolder === "ALL") return photos;
-    if (activeFolder === "__UNCATEGORIZED__") {
-      return photos.filter((photo) => getPhotoFolder(photo) === null);
-    }
-    return photos.filter((photo) => getPhotoFolder(photo) === activeFolder);
-  }, [activeFolder, getPhotoFolder, photos]);
+    const folderFiltered =
+      activeFolder === "ALL"
+        ? photos
+        : activeFolder === "__UNCATEGORIZED__"
+          ? photos.filter((photo) => getPhotoFolder(photo) === null)
+          : photos.filter((photo) => getPhotoFolder(photo) === activeFolder);
+
+    const term = filenameSearch.trim().toLowerCase();
+    if (!term) return folderFiltered;
+    return folderFiltered.filter((photo) =>
+      photo.originalFileName.toLowerCase().includes(term)
+    );
+  }, [activeFolder, filenameSearch, getPhotoFolder, photos]);
 
   const uploadTargetFolder =
     activeFolder !== "ALL" && activeFolder !== "__UNCATEGORIZED__"
@@ -312,7 +342,7 @@ export default function AlbumDetailPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="animate-book-open space-y-8 rounded-2xl border border-border/70 bg-card/65 p-5 shadow-sm sm:p-8">
       {/* Header */}
       <div className="space-y-4">
         <Link
@@ -326,7 +356,7 @@ export default function AlbumDetailPage() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="font-serif text-3xl font-medium tracking-tight text-foreground">
+              <h1 className="font-sans text-3xl font-medium tracking-tight text-foreground">
                 {album.title}
               </h1>
               {album.shareEnabled ? (
@@ -373,7 +403,34 @@ export default function AlbumDetailPage() {
                 Created {formatDate(album.createdAt)}
               </span>
             </div>
+
+            {(() => {
+              const limit =
+                album.maxSelectionLimit != null && album.maxSelectionLimit > 0
+                  ? album.maxSelectionLimit
+                  : 0;
+              if (limit <= 0) return null;
+              const pct = Math.min(100, Math.round((selectedCount / limit) * 100));
+              return (
+                <div className="max-w-md space-y-1 pt-1">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-muted-foreground">
+                    <span>
+                      Selection Progress: {selectedCount} / {limit} Allowed
+                    </span>
+                    <span className="tabular-nums text-foreground">{pct}%</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-rose-400 to-emerald-500 transition-all duration-500 ease-out"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
           </div>
+
+          {/* Top center preview thumbnails removed as requested */}
 
           <div className="flex flex-wrap items-center gap-2">
             {album.selectionSubmitted ? (
@@ -395,10 +452,42 @@ export default function AlbumDetailPage() {
               <Pencil className="h-3.5 w-3.5" />
               Rename
             </Button>
-            <Button size="sm" onClick={() => setShareOpen(true)}>
-              <Share2 className="h-3.5 w-3.5" />
-              Share
-            </Button>
+            {photos.length > 0 ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setBookViewOpen(true)}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                Book View
+              </Button>
+            ) : null}
+            {hasUploadedPhotos ? (
+              <>
+                <input
+                  ref={addMoreInputRef}
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/jpg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(event) => {
+                    const selected = event.target.files;
+                    if (selected && selected.length > 0) {
+                      void enqueueFiles(Array.from(selected), uploadTargetFolder);
+                    }
+                    event.target.value = "";
+                  }}
+                />
+                <Button
+                  size="sm"
+                  className="shadow-sm ring-1 ring-rose-300/60 transition-all hover:shadow-md hover:ring-rose-400"
+                  onClick={() => addMoreInputRef.current?.click()}
+                >
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  Add more photo
+                </Button>
+              </>
+            ) : null}
             <Button
               variant="ghost"
               size="icon"
@@ -411,7 +500,8 @@ export default function AlbumDetailPage() {
           </div>
         </div>
 
-        {/* Export Actions */}
+        {/* Export Actions moved next to All Folders row below */}
+        {/*
         <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-xs text-muted-foreground">
             <span className="font-medium text-foreground">
@@ -420,35 +510,23 @@ export default function AlbumDetailPage() {
             — Copy filenames for Lightroom, auto-copy local originals, or
             download CSV.
           </div>
-          <AlbumExportControls albumId={album.id} albumTitle={album.title} />
+          <AlbumExportControls
+            albumId={album.id}
+            albumTitle={album.title}
+          />
         </div>
+        */}
       </div>
 
       {/* Batch Uploader */}
       <div className="space-y-4">
-        {uploadTargetFolder ? (
-          <div className="flex items-center justify-between rounded-xl border border-stone-200/80 bg-white px-3.5 py-2 text-xs text-stone-600 dark:border-stone-800 dark:bg-card dark:text-stone-300">
-            <span className="inline-flex items-center gap-1.5">
-              <Folder className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
-              Uploading into category folder:{" "}
-              <strong className="font-semibold text-stone-900 dark:text-stone-100">
-                {uploadTargetFolder}
-              </strong>
-            </span>
-            <button
-              type="button"
-              onClick={() => setActiveFolder("ALL")}
-              className="text-xs font-medium text-stone-500 hover:text-stone-900 dark:hover:text-stone-100"
-            >
-              Upload to All
-            </button>
-          </div>
+        {!hasUploadedPhotos ? (
+          <BatchUploadDropzone
+            onFilesSelected={(files) =>
+              void enqueueFiles(files, uploadTargetFolder)
+            }
+          />
         ) : null}
-        <BatchUploadDropzone
-          onFilesSelected={(files) =>
-            void enqueueFiles(files, uploadTargetFolder)
-          }
-        />
         <UploadQueuePanel
           queue={queue}
           isUploading={isUploading}
@@ -465,140 +543,197 @@ export default function AlbumDetailPage() {
       {/* Category Folders Bar */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold tracking-tight text-stone-700 dark:text-stone-300">
-            <Folder className="h-4 w-4 text-stone-500" />
-            <span>Photo Folders / Categories</span>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setNewFolderName("");
-              setNewFolderError(null);
-              setNewFolderOpen(true);
-            }}
-          >
-            <FolderPlus className="h-3.5 w-3.5" />
-            New Folder
-          </Button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveFolder("ALL");
-              setSelectedIds(new Set());
-            }}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all cursor-pointer",
-              activeFolder === "ALL"
-                ? "border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900"
-                : "border-stone-200/80 bg-white text-stone-600 hover:border-stone-300 hover:text-stone-900 dark:border-stone-800 dark:bg-stone-950 dark:text-stone-400 dark:hover:text-stone-100"
-            )}
-          >
-            All Folders
-            <span className="opacity-75 tabular-nums">({photos.length})</span>
-          </button>
-
-          {folders.map((folder) => {
-            const active = activeFolder === folder;
-            const count = folderCounts.counts[folder] ?? 0;
-            return (
-              <div
-                key={folder}
-                className={cn(
-                  "inline-flex items-center rounded-full border text-xs font-medium transition-all",
-                  active
-                    ? "border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900"
-                    : "border-stone-200/80 bg-white text-stone-700 hover:border-stone-300 dark:border-stone-800 dark:bg-stone-950 dark:text-stone-300"
-                )}
-              >
+          <div className="flex flex-wrap items-center gap-3 text-xs font-semibold tracking-tight text-stone-700 dark:text-stone-300">
+            <span className="inline-flex items-center gap-2">
+              <Folder className="h-4 w-4 text-stone-500" />
+              <span>Photo Folders / Categories</span>
+            </span>
+            {uploadTargetFolder && showFolderPopup ? (
+              <div className="inline-flex items-center gap-3 px-1 py-0.5 text-xs font-normal text-stone-600 dark:text-stone-300">
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <Folder className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
+                  Uploading into category folder:{" "}
+                  <strong className="font-semibold text-stone-900 dark:text-stone-100">
+                    {uploadTargetFolder}
+                  </strong>
+                </span>
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveFolder(folder);
-                    setSelectedIds(new Set());
+                    setActiveFolder("ALL");
+                    setShowFolderPopup(false);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 cursor-pointer"
+                  className="whitespace-nowrap text-xs font-medium text-stone-500 hover:text-stone-900 dark:hover:text-stone-100"
                 >
-                  <Folder className="h-3 w-3" />
-                  <span>{folder}</span>
-                  <span className="opacity-75 tabular-nums">({count})</span>
-                </button>
-                <button
-                  type="button"
-                  title={`Remove folder "${folder}"`}
-                  aria-label={`Remove folder ${folder}`}
-                  onClick={() => {
-                    deleteFolder(folder);
-                    if (activeFolder === folder) {
-                      setActiveFolder("ALL");
-                    }
-                    toast.info(`Removed folder "${folder}" (photos kept in album)`);
-                  }}
-                  className={cn(
-                    "mr-1.5 rounded-full p-0.5 transition-colors cursor-pointer",
-                    active
-                      ? "hover:bg-white/20"
-                      : "text-stone-400 hover:bg-stone-100 hover:text-stone-700 dark:hover:bg-stone-800"
-                  )}
-                >
-                  <X className="h-3 w-3" />
+                  Upload to All
                 </button>
               </div>
-            );
-          })}
+            ) : null}
+          </div>
+        </div>
 
-          {folders.length > 0 && folderCounts.uncategorized > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
-                setActiveFolder("__UNCATEGORIZED__");
+                setActiveFolder("ALL");
                 setSelectedIds(new Set());
               }}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all cursor-pointer",
-                activeFolder === "__UNCATEGORIZED__"
+                activeFolder === "ALL"
                   ? "border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900"
                   : "border-stone-200/80 bg-white text-stone-600 hover:border-stone-300 hover:text-stone-900 dark:border-stone-800 dark:bg-stone-950 dark:text-stone-400 dark:hover:text-stone-100"
               )}
             >
-              Uncategorized
-              <span className="opacity-75 tabular-nums">
-                ({folderCounts.uncategorized})
-              </span>
+              All Folders
+              <span className="opacity-75 tabular-nums">({photos.length})</span>
             </button>
-          ) : null}
+
+            {folders.map((folder) => {
+              const active = activeFolder === folder;
+              const count = folderCounts.counts[folder] ?? 0;
+              return (
+                <div
+                  key={folder}
+                  className={cn(
+                    "inline-flex items-center rounded-full border text-xs font-medium transition-all",
+                    active
+                      ? "border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900"
+                      : "border-stone-200/80 bg-white text-stone-700 hover:border-stone-300 dark:border-stone-800 dark:bg-stone-950 dark:text-stone-300"
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveFolder(folder);
+                      setSelectedIds(new Set());
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 cursor-pointer"
+                  >
+                    <Folder className="h-3 w-3" />
+                    <span>{folder}</span>
+                    <span className="opacity-75 tabular-nums">({count})</span>
+                  </button>
+                  <button
+                    type="button"
+                    title={`Remove folder "${folder}"`}
+                    aria-label={`Remove folder ${folder}`}
+                    onClick={() => {
+                      deleteFolder(folder);
+                      if (activeFolder === folder) {
+                        setActiveFolder("ALL");
+                      }
+                      toast.info(`Removed folder "${folder}" (photos kept in album)`);
+                    }}
+                    className={cn(
+                      "mr-1.5 rounded-full p-0.5 transition-colors cursor-pointer",
+                      active
+                        ? "hover:bg-white/20"
+                        : "text-stone-400 hover:bg-stone-100 hover:text-stone-700 dark:hover:bg-stone-800"
+                    )}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              );
+            })}
+
+            {folders.length > 0 && folderCounts.uncategorized > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveFolder("__UNCATEGORIZED__");
+                  setSelectedIds(new Set());
+                }}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all cursor-pointer",
+                  activeFolder === "__UNCATEGORIZED__"
+                    ? "border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900"
+                    : "border-stone-200/80 bg-white text-stone-600 hover:border-stone-300 hover:text-stone-900 dark:border-stone-800 dark:bg-stone-950 dark:text-stone-400 dark:hover:text-stone-100"
+                )}
+              >
+                Uncategorized
+                <span className="opacity-75 tabular-nums">
+                  ({folderCounts.uncategorized})
+                </span>
+              </button>
+            ) : null}
+          </div>
+
+          <AlbumExportControls
+            albumId={album.id}
+            albumTitle={album.title}
+            getFolderName={(photoId) => {
+              const photo = photos.find((p) => p.id === photoId);
+              return photo ? (getPhotoFolder(photo) ?? null) : null;
+            }}
+            leadingActions={
+              <>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  aria-label="New Folder"
+                  title="New Folder"
+                  className="h-8 w-8"
+                  onClick={() => {
+                    setNewFolderName("");
+                    setNewFolderError(null);
+                    setNewFolderOpen(true);
+                  }}
+                >
+                  <FolderPlus className="h-4 w-4" />
+                </Button>
+                <Button size="sm" onClick={() => setShareOpen(true)}>
+                  <Share2 className="h-3.5 w-3.5" />
+                  Share
+                </Button>
+              </>
+            }
+          />
         </div>
       </div>
 
       {/* Filter & Bulk Action Toolbar */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {FILTER_TABS.map((tab) => {
-            const active = statusFilter === tab.value;
-            return (
-              <button
-                key={tab.value}
-                type="button"
-                onClick={() => {
-                  setStatusFilter(tab.value);
-                  setPage(0);
-                  setSelectedIds(new Set());
-                }}
-                className={cn(
-                  "rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                  active
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-secondary text-muted-foreground hover:bg-accent hover:text-foreground"
-                )}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {FILTER_TABS.map((tab) => {
+              const active = statusFilter === tab.value;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(tab.value);
+                    setPage(0);
+                    setSelectedIds(new Set());
+                  }}
+                  className={cn(
+                    "rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary text-muted-foreground hover:bg-accent hover:text-foreground"
+                  )}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative w-52 sm:w-60">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={filenameSearch}
+              onChange={(event) => setFilenameSearch(event.target.value)}
+              placeholder="Search filename (DSC_0142)..."
+              className="h-8 pl-8 text-xs"
+              aria-label="Search photos by filename"
+            />
+          </div>
         </div>
 
         {visiblePhotos.length > 0 ? (
@@ -644,6 +779,16 @@ export default function AlbumDetailPage() {
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
+
+                {selectedIds.size === 2 ? (
+                  <Button
+                    size="sm"
+                    onClick={() => setCompareOpen(true)}
+                  >
+                    <Columns2 className="h-3.5 w-3.5" />
+                    Compare (2)
+                  </Button>
+                ) : null}
 
                 <Button
                   size="sm"
@@ -827,17 +972,15 @@ export default function AlbumDetailPage() {
             <DialogTitle className="text-lg font-semibold tracking-tight">
               Delete{" "}
               {pendingDelete?.type === "batch"
-                ? `${pendingDelete.ids.length} selected ${
-                    pendingDelete.ids.length === 1 ? "photo" : "photos"
-                  }`
+                ? `${pendingDelete.ids.length} selected ${pendingDelete.ids.length === 1 ? "photo" : "photos"
+                }`
                 : "photo"}
               ?
             </DialogTitle>
             <DialogDescription>
               {pendingDelete?.type === "batch"
-                ? `Are you sure you want to permanently delete ${pendingDelete.ids.length} selected ${
-                    pendingDelete.ids.length === 1 ? "photo" : "photos"
-                  }?`
+                ? `Are you sure you want to permanently delete ${pendingDelete.ids.length} selected ${pendingDelete.ids.length === 1 ? "photo" : "photos"
+                }?`
                 : pendingDelete?.type === "single"
                   ? `Are you sure you want to permanently delete "${pendingDelete.photo.originalFileName}"?`
                   : ""}
@@ -961,6 +1104,26 @@ export default function AlbumDetailPage() {
         open={renameOpen}
         onOpenChange={setRenameOpen}
         editingAlbum={album}
+      />
+
+      <AlbumBookViewDialog
+        albumTitle={album.title}
+        photos={photos}
+        open={bookViewOpen}
+        onOpenChange={setBookViewOpen}
+      />
+
+      <ComparePhotosDialog
+        photos={visiblePhotos.filter((p) => selectedIds.has(p.id))}
+        open={compareOpen}
+        onOpenChange={setCompareOpen}
+        onToggleSelectPhoto={(photo, next) =>
+          void updateStatusMutation.mutateAsync({
+            photoId: photo.id,
+            status: next,
+            comment: photo.clientComment ?? null,
+          })
+        }
       />
 
       <Dialog open={deleteAlbumOpen} onOpenChange={setDeleteAlbumOpen}>

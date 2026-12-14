@@ -9,17 +9,26 @@ import {
   Heart,
   Loader2,
   MessageSquare,
+  Pause,
+  Play,
   RotateCcw,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  startRomanticMusic,
+  stopRomanticMusic,
+} from "@/lib/romantic-audio";
 import { cn, triggerFileDownload } from "@/lib/utils";
 import type {
   ClientPhotoResponseDTO,
@@ -35,6 +44,7 @@ interface LightboxModalProps {
   allowSelection?: boolean;
   selectionLocked?: boolean;
   allowDownload?: boolean;
+  autoPlaySlideshow?: boolean;
   isUpdatingStatus?: boolean;
   onUpdateStatus?: (
     photoId: string,
@@ -59,6 +69,7 @@ export function LightboxModal({
   allowSelection = true,
   selectionLocked = false,
   allowDownload = true,
+  autoPlaySlideshow = false,
   isUpdatingStatus = false,
   onUpdateStatus,
   onDeletePhoto,
@@ -72,6 +83,29 @@ export function LightboxModal({
   const [draftComment, setDraftComment] = useState("");
   const [draftStatus, setDraftStatus] = useState<SelectionState>("PENDING");
   const [downloadingAll, setDownloadingAll] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [musicOn, setMusicOn] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setIsPlaying(Boolean(autoPlaySlideshow));
+    } else {
+      setIsPlaying(false);
+      setMusicOn(false);
+      stopRomanticMusic();
+    }
+  }, [autoPlaySlideshow, isOpen]);
+
+  useEffect(() => {
+    if (isOpen && musicOn) {
+      startRomanticMusic();
+    } else {
+      stopRomanticMusic();
+    }
+    return () => {
+      stopRomanticMusic();
+    };
+  }, [isOpen, musicOn]);
 
   useEffect(() => {
     if (currentPhoto) {
@@ -92,6 +126,31 @@ export function LightboxModal({
   }, [activeIndex, onIndexChange, photos.length]);
 
   useEffect(() => {
+    if (!isOpen || !isPlaying || photos.length <= 1 || zoom > 1) return;
+    const timer = window.setInterval(() => {
+      handleNext();
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [handleNext, isOpen, isPlaying, photos.length, zoom]);
+
+  const handleSaveSelection = useCallback(
+    async (nextStatus: SelectionState) => {
+      if (!currentPhoto || !onUpdateStatus || selectionLocked || !allowSelection) {
+        return;
+      }
+      const previousStatus = currentPhoto.selectionState;
+      setDraftStatus(nextStatus);
+      try {
+        const trimmed = draftComment.trim();
+        await onUpdateStatus(currentPhoto.id, nextStatus, trimmed || null);
+      } catch {
+        setDraftStatus(previousStatus);
+      }
+    },
+    [allowSelection, currentPhoto, draftComment, onUpdateStatus, selectionLocked]
+  );
+
+  useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -107,10 +166,33 @@ export function LightboxModal({
 
       if (event.key === "ArrowLeft") {
         event.preventDefault();
+        setIsPlaying(false);
         handlePrev();
       } else if (event.key === "ArrowRight") {
         event.preventDefault();
+        setIsPlaying(false);
         handleNext();
+      } else if (event.key === " " || event.key === "s" || event.key === "S") {
+        if (allowSelection && onUpdateStatus && !selectionLocked && currentPhoto) {
+          event.preventDefault();
+          const next =
+            currentPhoto.selectionState === "SELECT" ? "PENDING" : "SELECT";
+          void handleSaveSelection(next);
+        }
+      } else if (event.key === "c" || event.key === "C") {
+        if (
+          (allowSelection && onUpdateStatus) ||
+          (mode === "guest" &&
+            (selectionLocked || Boolean(currentPhoto?.clientComment)))
+        ) {
+          event.preventDefault();
+          setShowInfoPanel((prev) => !prev);
+        }
+      } else if (event.key === "p" || event.key === "P") {
+        if (photos.length > 1) {
+          event.preventDefault();
+          setIsPlaying((prev) => !prev);
+        }
       } else if (event.key === "+" || event.key === "=") {
         event.preventDefault();
         setZoom((z) => Math.min(3, Number((z + 0.5).toFixed(2))));
@@ -128,21 +210,19 @@ export function LightboxModal({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [handleNext, handlePrev, isOpen, onClose]);
-
-  const handleSaveSelection = async (nextStatus: SelectionState) => {
-    if (!currentPhoto || !onUpdateStatus || selectionLocked || !allowSelection) {
-      return;
-    }
-    const previousStatus = currentPhoto.selectionState;
-    setDraftStatus(nextStatus);
-    try {
-      const trimmed = draftComment.trim();
-      await onUpdateStatus(currentPhoto.id, nextStatus, trimmed || null);
-    } catch {
-      setDraftStatus(previousStatus);
-    }
-  };
+  }, [
+    allowSelection,
+    currentPhoto,
+    handleNext,
+    handlePrev,
+    handleSaveSelection,
+    isOpen,
+    mode,
+    onClose,
+    onUpdateStatus,
+    photos.length,
+    selectionLocked,
+  ]);
 
   const handleDownloadCurrent = async () => {
     if (!currentPhoto?.thumbnailUrl) return;
@@ -172,7 +252,11 @@ export function LightboxModal({
     }
   };
 
-  return (
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && currentPhoto && activeIndex !== null ? (
         <motion.div
@@ -241,12 +325,56 @@ export function LightboxModal({
                 </Button>
               ) : null}
 
+              {photos.length > 1 ? (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title="Toggle Slideshow (P)"
+                    onClick={() => setIsPlaying((prev) => !prev)}
+                    className={cn(
+                      "h-8 gap-1.5 text-xs text-white hover:bg-white/10 hover:text-white",
+                      isPlaying && "bg-rose-500/80 hover:bg-rose-600"
+                    )}
+                  >
+                    {isPlaying ? (
+                      <Pause className="h-3.5 w-3.5" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {isPlaying ? "Pause" : "Slideshow"}
+                    </span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title={musicOn ? "Mute Romantic Music" : "Play Romantic Music"}
+                    onClick={() => setMusicOn((prev) => !prev)}
+                    className={cn(
+                      "h-8 gap-1.5 text-xs text-white hover:bg-white/10 hover:text-white",
+                      musicOn && "bg-emerald-500/75 hover:bg-emerald-600"
+                    )}
+                  >
+                    {musicOn ? (
+                      <Volume2 className="h-3.5 w-3.5" />
+                    ) : (
+                      <VolumeX className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {musicOn ? "Music On" : "Music"}
+                    </span>
+                  </Button>
+                </>
+              ) : null}
+
               {(allowSelection && onUpdateStatus) ||
               (mode === "guest" &&
                 (selectionLocked || Boolean(currentPhoto.clientComment))) ? (
                 <Button
                   variant="ghost"
                   size="sm"
+                  title="Proofing & Comments (C)"
                   onClick={() => setShowInfoPanel((prev) => !prev)}
                   className={cn(
                     "h-8 gap-1.5 text-xs text-white hover:bg-white/10 hover:text-white",
@@ -329,7 +457,7 @@ export function LightboxModal({
                       event.stopPropagation();
                       handlePrev();
                     }}
-                    className="fixed left-3 top-1/2 z-20 h-11 w-11 -translate-y-1/2 rounded-full bg-black/50 text-white hover:bg-black/80 hover:text-white sm:left-6"
+                    className="fixed left-3 top-1/2 z-40 h-11 w-11 -translate-y-1/2 rounded-full bg-black/55 text-white hover:bg-black/85 hover:text-white sm:left-6"
                   >
                     <ChevronLeft className="h-6 w-6" />
                   </Button>
@@ -343,7 +471,7 @@ export function LightboxModal({
                       handleNext();
                     }}
                     className={cn(
-                      "fixed top-1/2 z-20 h-11 w-11 -translate-y-1/2 rounded-full bg-black/50 text-white hover:bg-black/80 hover:text-white",
+                      "fixed top-1/2 z-40 h-11 w-11 -translate-y-1/2 rounded-full bg-black/55 text-white hover:bg-black/85 hover:text-white",
                       showInfoPanel ? "right-4 lg:right-[21.5rem]" : "right-3 sm:right-6"
                     )}
                   >
@@ -352,29 +480,181 @@ export function LightboxModal({
                 </>
               ) : null}
 
-              <motion.div
-                key={currentPhoto.id}
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.18 }}
-                onClick={(event) => event.stopPropagation()}
-                onDoubleClick={() => setZoom((z) => (z === 1 ? 2 : 1))}
-                className="flex items-center justify-center"
+              {/* 3D Orbital Carousel: 2 previous + center + 2 upcoming */}
+              <div
+                className="relative flex h-full w-full items-center justify-center overflow-hidden"
+                style={{ perspective: "1400px" }}
               >
-                {currentPhoto.thumbnailUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={currentPhoto.thumbnailUrl}
-                    alt={currentPhoto.originalFileName}
-                    style={{ transform: `scale(${zoom})` }}
-                    className="max-h-[82vh] max-w-[90vw] rounded-lg object-contain shadow-2xl transition-transform duration-200 ease-out select-none"
-                  />
-                ) : (
-                  <div className="rounded-xl border border-white/15 px-8 py-12 text-sm text-white/60">
-                    Image preview unavailable
-                  </div>
-                )}
-              </motion.div>
+                {([-2, -1, 0, 1, 2] as const).map((offset) => {
+                  if (photos.length === 0) return null;
+                  if (Math.abs(offset) >= photos.length) return null;
+                  const targetIndex =
+                    (activeIndex + offset + photos.length) % photos.length;
+                  // Skip duplicate wrapped items when total photos < 5
+                  if (offset !== 0 && targetIndex === activeIndex) return null;
+                  if (
+                    offset === 2 &&
+                    targetIndex ===
+                      (activeIndex - 2 + photos.length) % photos.length
+                  ) {
+                    return null;
+                  }
+                  if (
+                    Math.abs(offset) === 2 &&
+                    (targetIndex ===
+                      (activeIndex - 1 + photos.length) % photos.length ||
+                      targetIndex === (activeIndex + 1) % photos.length)
+                  ) {
+                    return null;
+                  }
+
+                  const photo = photos[targetIndex];
+                  if (!photo) return null;
+
+                  const isCenter = offset === 0;
+                  // Smooth curved side-to-front carousel: glides from side & scales up to center
+                  const xOffset =
+                    offset === 0
+                      ? "0vw"
+                      : offset === -1
+                        ? "-32vw"
+                        : offset === 1
+                          ? "32vw"
+                          : offset === -2
+                            ? "-48vw"
+                            : "48vw";
+                  const rotateY =
+                    offset === 0
+                      ? 0
+                      : offset === -1
+                        ? 26
+                        : offset === 1
+                          ? -26
+                          : offset === -2
+                            ? 38
+                            : -38;
+                  const scale =
+                    offset === 0 ? 1 : Math.abs(offset) === 1 ? 0.68 : 0.46;
+                  const zIndex =
+                    offset === 0 ? 30 : Math.abs(offset) === 1 ? 20 : 10;
+                  const targetOpacity =
+                    offset === 0
+                      ? 1
+                      : zoom > 1
+                        ? 0.08
+                        : Math.abs(offset) === 1
+                          ? 0.82
+                          : 0.46;
+
+                  return (
+                    <motion.div
+                      key={photo.id}
+                      initial={{
+                        scale: 0.45,
+                        opacity: 0,
+                        rotateY: offset >= 0 ? -38 : 38,
+                        z: -260,
+                        x: offset >= 0 ? "58vw" : "-58vw",
+                      }}
+                      animate={{
+                        x: xOffset,
+                        scale,
+                        rotateY,
+                        opacity: targetOpacity,
+                        z: isCenter ? 0 : Math.abs(offset) === 1 ? -120 : -240,
+                      }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 170,
+                        damping: 24,
+                        mass: 0.95,
+                      }}
+                      style={{
+                        zIndex,
+                        transformStyle: "preserve-3d",
+                      }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        if (!isCenter) {
+                          onIndexChange(targetIndex);
+                        }
+                      }}
+                      onDoubleClick={() => {
+                        if (isCenter) {
+                          setZoom((z) => (z === 1 ? 2 : 1));
+                        }
+                      }}
+                      className={cn(
+                        "absolute flex items-center justify-center",
+                        !isCenter && "cursor-pointer",
+                        Math.abs(offset) === 2 && "hidden md:flex"
+                      )}
+                    >
+                      {photo.thumbnailUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={photo.thumbnailUrl}
+                          alt={photo.originalFileName}
+                          style={
+                            isCenter ? { transform: `scale(${zoom})` } : undefined
+                          }
+                          className={cn(
+                            "rounded-xl object-contain shadow-2xl transition-transform duration-200 ease-out select-none",
+                            isCenter
+                              ? "max-h-[68vh] max-w-[48vw] ring-1 ring-white/25"
+                              : Math.abs(offset) === 1
+                                ? "max-h-[50vh] max-w-[24vw] ring-1 ring-white/15 hover:ring-rose-300/60"
+                                : "max-h-[42vh] max-w-[18vw] ring-1 ring-white/15 hover:ring-rose-300/60"
+                          )}
+                        />
+                      ) : (
+                        <div className="rounded-xl border border-white/15 px-8 py-12 text-sm text-white/60">
+                          Image preview unavailable
+                        </div>
+                      )}
+                    </motion.div>
+                  );
+                })}
+              </div>
+
+              {/* Floating Like / Select Bar */}
+              {allowSelection && onUpdateStatus ? (
+                <div
+                  className="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-black/70 px-3 py-2 shadow-2xl backdrop-blur-md"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <Button
+                    type="button"
+                    size="sm"
+                    title="Select / Unselect (S or Space)"
+                    disabled={isUpdatingStatus || selectionLocked}
+                    onClick={() =>
+                      void handleSaveSelection(
+                        currentPhoto.selectionState === "SELECT"
+                          ? "PENDING"
+                          : "SELECT"
+                      )
+                    }
+                    className={cn(
+                      "rounded-full px-4 transition-all",
+                      currentPhoto.selectionState === "SELECT"
+                        ? "bg-rose-500 text-white hover:bg-rose-600"
+                        : "bg-white/15 text-white hover:bg-white/25"
+                    )}
+                  >
+                    <Heart
+                      className={cn(
+                        "h-4 w-4 transition-transform duration-200",
+                        currentPhoto.selectionState === "SELECT" &&
+                          "scale-110 fill-current"
+                      )}
+                    />
+                    {currentPhoto.selectionState === "SELECT"
+                      ? "Selected"
+                      : "Select"}
+                  </Button>
+                </div>
+              ) : null}
             </div>
 
             {showInfoPanel &&
@@ -470,6 +750,7 @@ export function LightboxModal({
           </div>
         </motion.div>
       ) : null}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

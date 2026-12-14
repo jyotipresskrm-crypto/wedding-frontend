@@ -8,6 +8,7 @@ import {
   Globe,
   Loader2,
   Lock,
+  MessageCircle,
   RefreshCw,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -109,6 +110,19 @@ export function ShareLinkDialog({
     } catch {
       toast.error("Unable to copy link to clipboard");
     }
+  };
+
+  const handleShareWhatsApp = () => {
+    if (!publicUrl || !album) return;
+    const message = [
+      `Hello! 💕 Your wedding gallery *"${album.title}"* is ready for viewing & photo selection.`,
+      "",
+      `🔗 Gallery Link: ${publicUrl}`,
+      "",
+      "Tap the ❤️ heart icon on your favorite photos and submit your final selection when done! ✨",
+    ].join("\n");
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
+    window.open(waUrl, "_blank", "noopener,noreferrer");
   };
 
   const onSaveShareSettings = async (values: ShareSettingsFormValues) => {
@@ -225,6 +239,15 @@ export function ShareLinkDialog({
                   </a>
                 </Button>
               </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleShareWhatsApp}
+                className="w-full bg-emerald-600 text-white hover:bg-emerald-700"
+              >
+                <MessageCircle className="h-4 w-4" />
+                Share on WhatsApp
+              </Button>
               {shareMeta?.expiresAt ? (
                 <p className="text-xs text-muted-foreground">
                   Expires on {formatDateTime(shareMeta.expiresAt)}
