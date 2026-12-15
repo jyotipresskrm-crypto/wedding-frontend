@@ -28,28 +28,26 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     const token = getStoredToken();
     const storedUser = getStoredUser();
 
-    // TEMPORARY: Auth guard commented out to allow opening admin/dashboard portal without password.
-    // if (!token) {
-    //   router.replace("/login");
-    //   return;
-    // }
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
 
     setUser(storedUser);
     setAuthorized(true);
 
-    // TEMPORARY: Redirects on 401/inactive commented out so /admin and /albums stay open without backend auth.
     const handleUnauthorized = () => {
-      // toast.error("Your session has expired. Please sign in again.", {
-      //   id: "session-expired",
-      // });
-      // router.replace("/login");
+      toast.error("Your session has expired. Please sign in again.", {
+        id: "session-expired",
+      });
+      router.replace("/login");
     };
 
     const handleAccountInactive = () => {
-      // toast.error(ACCOUNT_INACTIVE_MESSAGE, {
-      //   id: "account-inactive",
-      // });
-      // router.replace("/login");
+      toast.error(ACCOUNT_INACTIVE_MESSAGE, {
+        id: "account-inactive",
+      });
+      router.replace("/login");
     };
 
     window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);

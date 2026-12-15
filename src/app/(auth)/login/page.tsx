@@ -34,23 +34,18 @@ export default function LoginPage() {
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
-    // TEMPORARY: Pre-filled dummy credentials for login bypass
     defaultValues: {
-      email: "admin@studio.com",
-      password: "Admin@123",
+      email: "",
+      password: "",
     },
   });
 
   const onSubmit = async (values: LoginFormValues) => {
     setSubmitting(true);
     try {
-      // TEMPORARY: Bypassing backend login API to open panel directly without authentication.
-      // const response = await authService.login(values);
-      // toast.success(`Welcome back, ${response.name}`);
-      // router.replace(response.role === "SUPERADMIN" ? "/admin" : "/albums");
-      void values;
-      toast.success("Logged in (bypass mode)");
-      router.replace("/admin");
+      const response = await authService.login(values);
+      toast.success(`Welcome back, ${response.name}`);
+      router.replace(response.role === "SUPERADMIN" ? "/admin" : "/albums");
     } catch (error) {
       toast.error(getErrorMessage(error, "Invalid email or password"));
     } finally {
