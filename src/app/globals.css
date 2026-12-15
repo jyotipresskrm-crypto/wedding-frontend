@@ -14,7 +14,7 @@
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
+  --color-muted-foreground: #66565a;
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -22,8 +22,9 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-playfair), ui-serif, Georgia, serif;
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --font-script: var(--font-script), ui-serif, cursive;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -31,25 +32,25 @@
 }
 
 :root {
-  --background: #faf9f7;
-  --foreground: #181615;
-  --card: #ffffff;
-  --card-foreground: #181615;
-  --popover: #ffffff;
-  --popover-foreground: #181615;
+  --background: #f5e6e8;
+  --foreground: #1c1617;
+  --card: #fffbfc;
+  --card-foreground: #1c1617;
+  --popover: #fffbfc;
+  --popover-foreground: #1c1617;
   --primary: #1c1917;
   --primary-foreground: #fafaf9;
-  --secondary: #f3f1ed;
-  --secondary-foreground: #1c1917;
-  --muted: #f3f1ed;
-  --muted-foreground: #6b6560;
-  --accent: #ede9e3;
-  --accent-foreground: #1c1917;
+  --secondary: #eed6da;
+  --secondary-foreground: #1c1617;
+  --muted: #ebd2d6;
+  --muted-foreground: #66565a;
+  --accent: #e5c3c9;
+  --accent-foreground: #1c1617;
   --destructive: #c93b3b;
   --destructive-foreground: #ffffff;
-  --border: #e6e2dc;
-  --input: #e6e2dc;
-  --ring: #78716c;
+  --border: #dec2c7;
+  --input: #dec2c7;
+  --ring: #b86f7d;
   --radius: 0.75rem;
 }
 
@@ -92,18 +93,110 @@
   0% {
     background-position: -200% 0;
   }
+
   100% {
     background-position: 200% 0;
   }
 }
 
 .animate-shimmer {
-  background: linear-gradient(
-    90deg,
-    var(--muted) 25%,
-    var(--accent) 50%,
-    var(--muted) 75%
-  );
+  background: linear-gradient(90deg,
+      var(--muted) 25%,
+      var(--accent) 50%,
+      var(--muted) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.8s ease-in-out infinite;
+}
+
+@keyframes float-gentle {
+
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.animate-float-gentle {
+  animation: float-gentle 3s ease-in-out infinite;
+}
+
+@keyframes confetti-cannon {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.5) rotate(0deg);
+    animation-timing-function: cubic-bezier(0.12, 0.85, 0.32, 1);
+  }
+
+  30% {
+    opacity: 1;
+    transform: translate(var(--mid-x, 28vw), var(--peak-y, -78vh)) scale(1.1) rotate(var(--rot-mid, 240deg));
+    animation-timing-function: cubic-bezier(0.45, 0.05, 0.85, 0.55);
+  }
+
+  92% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--end-x, 52vw), 14vh) scale(0.95) rotate(var(--rot-end, 720deg));
+  }
+}
+
+.animate-confetti-cannon {
+  animation-name: confetti-cannon;
+  animation-fill-mode: forwards;
+}
+
+@keyframes celebration-glow {
+  0% {
+    opacity: 0;
+  }
+
+  20% {
+    opacity: 0.35;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-celebration-glow {
+  animation: celebration-glow 1.2s ease-out forwards;
+}
+
+@keyframes book-page-open {
+  0% {
+    opacity: 0;
+    transform: perspective(1400px) rotateY(-24deg) scale(0.96);
+  }
+
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-book-open {
+  transform-origin: left center;
+  animation: book-page-open 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes download-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-download-sweep {
+  animation: download-sweep 1s cubic-bezier(0.25, 0.8, 0.25, 1) infinite;
 }

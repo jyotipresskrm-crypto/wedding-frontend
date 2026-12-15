@@ -55,7 +55,8 @@ export function Navbar({ user }: NavbarProps) {
   };
 
   const navItems = [
-    { href: "/albums", label: "Albums", icon: FolderHeart },
+    // Albums nav link commented out as requested (logo already links to /albums).
+    // { href: "/albums", label: "Albums", icon: FolderHeart },
     ...(user?.role === "SUPERADMIN"
       ? [{ href: "/admin", label: "Admin Panel", icon: ShieldCheck }]
       : []),
@@ -73,7 +74,7 @@ export function Navbar({ user }: NavbarProps) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div className="flex h-16 w-full items-center justify-between px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-8">
           <Link
             href="/albums"
@@ -82,7 +83,7 @@ export function Navbar({ user }: NavbarProps) {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <Camera className="h-4 w-4" />
             </span>
-            <span className="font-serif text-lg font-semibold tracking-tight">
+            <span className="font-[family-name:var(--font-script)] text-2xl font-normal tracking-wide">
               Lumière
             </span>
           </Link>

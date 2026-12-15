@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Navbar } from "@/components/common/Navbar";
@@ -19,6 +19,8 @@ interface DashboardLayoutProps {
 
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const isAlbumDetail = /^\/albums\/[^/]+/.test(pathname ?? "");
   const [authorized, setAuthorized] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
 
@@ -26,26 +28,28 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     const token = getStoredToken();
     const storedUser = getStoredUser();
 
-    if (!token) {
-      router.replace("/login");
-      return;
-    }
+    // TEMPORARY: Auth guard commented out to allow opening admin/dashboard portal without password.
+    // if (!token) {
+    //   router.replace("/login");
+    //   return;
+    // }
 
     setUser(storedUser);
     setAuthorized(true);
 
+    // TEMPORARY: Redirects on 401/inactive commented out so /admin and /albums stay open without backend auth.
     const handleUnauthorized = () => {
-      toast.error("Your session has expired. Please sign in again.", {
-        id: "session-expired",
-      });
-      router.replace("/login");
+      // toast.error("Your session has expired. Please sign in again.", {
+      //   id: "session-expired",
+      // });
+      // router.replace("/login");
     };
 
     const handleAccountInactive = () => {
-      toast.error(ACCOUNT_INACTIVE_MESSAGE, {
-        id: "account-inactive",
-      });
-      router.replace("/login");
+      // toast.error(ACCOUNT_INACTIVE_MESSAGE, {
+      //   id: "account-inactive",
+      // });
+      // router.replace("/login");
     };
 
     window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
@@ -70,7 +74,11 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <Navbar user={user} />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+      <main
+        className={`mx-auto w-full flex-1 px-4 py-8 sm:px-6 lg:px-8 ${
+          isAlbumDetail ? "max-w-none" : "max-w-7xl"
+        }`}
+      >
         {children}
       </main>
     </div>

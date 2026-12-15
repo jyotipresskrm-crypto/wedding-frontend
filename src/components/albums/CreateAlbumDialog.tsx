@@ -16,6 +16,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCreateAlbum, useUpdateAlbum } from "@/hooks/useAlbums";
+import {
+  type AlbumStoryMetadata,
+  DEFAULT_ALBUM_STORY,
+  getAlbumStory,
+  setAlbumStory,
+} from "@/lib/album-story";
 import { getErrorMessage } from "@/lib/api-client";
 import {
   createAlbumSchema,
@@ -39,6 +45,8 @@ export function CreateAlbumDialog({
   const createMutation = useCreateAlbum();
   const updateMutation = useUpdateAlbum(editingAlbum?.id ?? "");
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [storyMeta, setStoryMeta] =
+    useState<AlbumStoryMetadata>(DEFAULT_ALBUM_STORY);
 
   const {
     register,
@@ -66,6 +74,7 @@ export function CreateAlbumDialog({
             ? String(editingAlbum.maxSelectionLimit)
             : "",
       });
+      setStoryMeta(getAlbumStory(editingAlbum?.id ?? ""));
     }
   }, [open, editingAlbum, reset]);
 
@@ -76,15 +85,17 @@ export function CreateAlbumDialog({
     const maxSelectionLimit = parseMaxSelectionLimit(values.maxSelectionLimit);
     try {
       if (isEditing && editingAlbum) {
-        await updateMutation.mutateAsync({
+        const updated = await updateMutation.mutateAsync({
           title: values.title,
           maxSelectionLimit,
         });
+        setAlbumStory(updated.id, storyMeta);
       } else {
-        await createMutation.mutateAsync({
+        const created = await createMutation.mutateAsync({
           title: values.title,
           maxSelectionLimit,
         });
+        setAlbumStory(created.id, storyMeta);
       }
       onOpenChange(false);
     } catch (error) {
@@ -99,7 +110,7 @@ export function CreateAlbumDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-serif text-xl font-medium">
             {isEditing ? "Edit album" : "Create wedding album"}
@@ -170,6 +181,103 @@ export function CreateAlbumDialog({
                 {errors.maxSelectionLimit.message}
               </p>
             ) : null}
+          </div>
+
+          {/* Optional Couple Story & Studio Footer Branding */}
+          <div className="space-y-3 rounded-xl border border-border/80 bg-secondary/35 p-3.5">
+            <p className="text-xs font-semibold text-foreground">
+              Couple Story &amp; Studio Footer (Optional)
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="story-date" className="text-xs">
+                  Wedding Date
+                </Label>
+                <Input
+                  id="story-date"
+                  placeholder="Ex: 14 Dec 2026"
+                  disabled={isPending}
+                  value={storyMeta.weddingDate}
+                  onChange={(e) =>
+                    setStoryMeta((prev) => ({
+                      ...prev,
+                      weddingDate: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="story-note" className="text-xs">
+                  Romantic Note
+                </Label>
+                <Input
+                  id="story-note"
+                  placeholder="Forever Starts Here 💕"
+                  disabled={isPending}
+                  value={storyMeta.romanticNote}
+                  onChange={(e) =>
+                    setStoryMeta((prev) => ({
+                      ...prev,
+                      romanticNote: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="studio-name" className="text-xs">
+                  Studio Name
+                </Label>
+                <Input
+                  id="studio-name"
+                  placeholder="Lumière Studio"
+                  disabled={isPending}
+                  value={storyMeta.studioName}
+                  onChange={(e) =>
+                    setStoryMeta((prev) => ({
+                      ...prev,
+                      studioName: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="studio-wa" className="text-xs">
+                  WhatsApp
+                </Label>
+                <Input
+                  id="studio-wa"
+                  placeholder="+91 9876543210"
+                  disabled={isPending}
+                  value={storyMeta.studioWhatsapp}
+                  onChange={(e) =>
+                    setStoryMeta((prev) => ({
+                      ...prev,
+                      studioWhatsapp: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="studio-ig" className="text-xs">
+                  Instagram
+                </Label>
+                <Input
+                  id="studio-ig"
+                  placeholder="@lumiere.studio"
+                  disabled={isPending}
+                  value={storyMeta.studioInstagram}
+                  onChange={(e) =>
+                    setStoryMeta((prev) => ({
+                      ...prev,
+                      studioInstagram: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+            </div>
           </div>
 
           <DialogFooter className="pt-2">

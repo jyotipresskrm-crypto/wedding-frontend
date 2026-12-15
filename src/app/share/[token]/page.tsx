@@ -2,26 +2,34 @@
 
 import {
   AlertCircle,
+  BookOpen,
   Camera,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Columns2,
   Download,
   Eye,
   Heart,
   Images,
+  Instagram,
   Loader2,
   Lock,
+  MessageCircle,
+  Play,
   Send,
   X,
 } from "lucide-react";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { CelebrationBoom } from "@/components/common/CelebrationBoom";
 import { EmptyState } from "@/components/common/EmptyState";
 import { PhotoGridSkeleton } from "@/components/common/PageSkeleton";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
+import { AlbumBookViewDialog } from "@/components/photos/AlbumBookViewDialog";
+import { ComparePhotosDialog } from "@/components/photos/ComparePhotosDialog";
 import { LightboxModal } from "@/components/photos/LightboxModal";
 import { PhotoMasonryGrid } from "@/components/photos/PhotoMasonryGrid";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +50,7 @@ import {
   usePublicAlbumPhotos,
   useUpdatePublicPhotoSelection,
 } from "@/hooks/usePhotos";
+import { getAlbumStory } from "@/lib/album-story";
 import { cn, formatDate, triggerFileDownload } from "@/lib/utils";
 import { ApiError } from "@/types/api.types";
 import type { ClientPhotoResponseDTO, SelectionState } from "@/types/photo.types";
@@ -66,6 +75,12 @@ export default function PublicShareGalleryPage() {
     new Set()
   );
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [slideshowActive, setSlideshowActive] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [bookViewOpen, setBookViewOpen] = useState(false);
+  const [submitBoomKey, setSubmitBoomKey] = useState(0);
+  const [showThankYouCard, setShowThankYouCard] = useState(false);
+  const submitBoomTimerRef = useRef<number | null>(null);
   const [downloadingBatch, setDownloadingBatch] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [selectionAlert, setSelectionAlert] = useState<string | null>(null);
@@ -160,6 +175,14 @@ export default function PublicShareGalleryPage() {
     await submitSelectionMutation.mutateAsync();
     setSubmitModalOpen(false);
     setSelectionAlert(null);
+    if (submitBoomTimerRef.current !== null) {
+      window.clearTimeout(submitBoomTimerRef.current);
+    }
+    setSubmitBoomKey((prev) => prev + 1);
+    setShowThankYouCard(true);
+    submitBoomTimerRef.current = window.setTimeout(() => {
+      setSubmitBoomKey(0);
+    }, 3400);
   };
 
   const handleBulkDownloadSelected = async () => {
@@ -245,6 +268,7 @@ export default function PublicShareGalleryPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
+      <CelebrationBoom boomKey={submitBoomKey} />
       <header className="sticky top-0 z-30 border-b border-border/80 bg-background/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -257,6 +281,29 @@ export default function PublicShareGalleryPage() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {photos.length > 0 ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setBookViewOpen(true)}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                Book View
+              </Button>
+            ) : null}
+            {photos.length > 1 ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setSlideshowActive(true);
+                  setLightboxIndex(lightboxIndex ?? 0);
+                }}
+              >
+                <Play className="h-3.5 w-3.5" />
+                Play Slideshow
+              </Button>
+            ) : null}
             {allowDownload && photos.length > 0 ? (
               <Button
                 size="sm"
@@ -289,6 +336,30 @@ export default function PublicShareGalleryPage() {
                   ? maxSelectionLimit
                   : totalPhotosCount}
               </span>
+              {(() => {
+                const limit =
+                  maxSelectionLimit != null && maxSelectionLimit > 0
+                    ? maxSelectionLimit
+                    : 0;
+                if (limit <= 0) return null;
+                const pct = Math.min(
+                  100,
+                  Math.round((selectedCount / limit) * 100)
+                );
+                return (
+                  <div className="flex items-center gap-2">
+                    <div className="h-2 w-24 overflow-hidden rounded-full bg-background/80 sm:w-32">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-rose-400 to-emerald-500 transition-all duration-500 ease-out"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="text-xs font-semibold tabular-nums text-foreground">
+                      {pct}%
+                    </span>
+                  </div>
+                );
+              })()}
               {maxSelectionLimit !== null ? (
                 <Badge variant={limitReached ? "warning" : "secondary"}>
                   {limitReached
@@ -329,6 +400,33 @@ export default function PublicShareGalleryPage() {
       </header>
 
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-8 px-4 py-10 sm:px-6 lg:px-8">
+        {showThankYouCard ? (
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-emerald-400/60 bg-gradient-to-r from-rose-50 via-emerald-50 to-amber-50 p-5 shadow-sm dark:border-emerald-500/40 dark:from-rose-950/30 dark:via-emerald-950/30 dark:to-amber-950/20">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-sm">
+                <CheckCircle2 className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="font-sans text-base font-bold text-foreground">
+                  Thank you! Your selection is submitted 🎉💕
+                </h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Your {selectedCount} favorite wedding memories have been sent
+                  to the studio for album design &amp; retouching.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowThankYouCard(false)}
+              aria-label="Dismiss thank you banner"
+              className="rounded-lg p-1 text-muted-foreground hover:bg-black/5 hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ) : null}
+
         {isSelectionLocked ? (
           <div
             role="status"
@@ -379,15 +477,25 @@ export default function PublicShareGalleryPage() {
           </div>
         ) : null}
 
-        {/* Editorial Hero Header */}
-        <section className="space-y-3 text-center">
-          <p className="text-xs font-medium uppercase tracking-[0.22em] text-muted-foreground">
-            Wedding Collection
-          </p>
-          <h1 className="font-serif text-3xl font-medium tracking-tight text-foreground sm:text-4xl">
-            {sharedAlbum.title}
-          </h1>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-1 text-xs text-muted-foreground">
+        {/* Editorial Hero Header with Optional Couple Story */}
+        {(() => {
+          const story = getAlbumStory(sharedAlbum.id);
+          return (
+            <section className="space-y-3 text-center">
+              <p className="text-xs font-medium uppercase tracking-[0.22em] text-muted-foreground">
+                {story.weddingDate
+                  ? `Wedding Collection • ${story.weddingDate}`
+                  : "Wedding Collection"}
+              </p>
+              <h1 className="font-sans text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+                {sharedAlbum.title}
+              </h1>
+              {story.romanticNote ? (
+                <p className="mx-auto max-w-xl text-sm italic text-rose-700 dark:text-rose-300">
+                  “{story.romanticNote}”
+                </p>
+              ) : null}
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1">
               <Images className="h-3.5 w-3.5" />
               {totalPhotosCount} {totalPhotosCount === 1 ? "photo" : "photos"}
@@ -412,6 +520,8 @@ export default function PublicShareGalleryPage() {
             </div>
           ) : null}
         </section>
+          );
+        })()}
 
         {/* Filter Bar */}
         <div className="flex flex-wrap items-center justify-center gap-2">
@@ -437,6 +547,17 @@ export default function PublicShareGalleryPage() {
               </button>
             );
           })}
+
+          {selectedForDownload.size === 2 ? (
+            <Button
+              size="sm"
+              onClick={() => setCompareOpen(true)}
+              className="rounded-full"
+            >
+              <Columns2 className="h-3.5 w-3.5" />
+              Compare (2)
+            </Button>
+          ) : null}
         </div>
 
         {/* Gallery */}
@@ -470,10 +591,8 @@ export default function PublicShareGalleryPage() {
             <PhotoMasonryGrid
               photos={photos}
               mode="guest"
-              selectedIds={allowDownload ? selectedForDownload : undefined}
-              onToggleSelect={
-                allowDownload ? handleToggleDownloadSelect : undefined
-              }
+              selectedIds={selectedForDownload}
+              onToggleSelect={handleToggleDownloadSelect}
               onOpenLightbox={(idx) => setLightboxIndex(idx)}
               allowSelection={allowSelection || isSelectionSubmitted}
               selectionDisabled={isSelectionLocked}
@@ -519,17 +638,104 @@ export default function PublicShareGalleryPage() {
         ) : null}
       </main>
 
+      {/* Studio Branding & "Book Us" Footer anchored at bottom */}
+      {(() => {
+        const story = getAlbumStory(sharedAlbum.id);
+        const cleanWa = story.studioWhatsapp.replace(/[^\d]/g, "");
+        const waHref = cleanWa
+          ? `https://wa.me/${cleanWa}?text=${encodeURIComponent(
+              `Hi ${story.studioName}! I saw the "${sharedAlbum.title}" wedding gallery and would love to inquire about wedding photography.`
+            )}`
+          : null;
+        const igHandle = story.studioInstagram.replace(/^@/, "").trim();
+        const igHref = igHandle
+          ? story.studioInstagram.startsWith("http")
+            ? story.studioInstagram
+            : `https://instagram.com/${igHandle}`
+          : null;
+
+        return (
+          <footer className="mt-auto border-t border-border/80 bg-card/85 px-6 py-5 text-center backdrop-blur-xs">
+            <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
+              Captured with ❤️ by
+            </p>
+            <p className="mt-1 font-sans text-lg font-bold text-foreground">
+              {story.studioName || "Lumière Studio"}
+            </p>
+            {waHref || igHref ? (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5">
+                {waHref ? (
+                  <Button
+                    size="sm"
+                    asChild
+                    className="rounded-full bg-emerald-600 text-white hover:bg-emerald-700"
+                  >
+                    <a
+                      href={waHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      Book on WhatsApp
+                    </a>
+                  </Button>
+                ) : null}
+                {igHref ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    asChild
+                    className="rounded-full"
+                  >
+                    <a
+                      href={igHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Instagram className="h-3.5 w-3.5 text-rose-500" />
+                      {story.studioInstagram.startsWith("http")
+                        ? "Instagram"
+                        : `@${igHandle}`}
+                    </a>
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+          </footer>
+        );
+      })()}
+
+      <AlbumBookViewDialog
+        albumTitle={sharedAlbum.title}
+        photos={photos}
+        open={bookViewOpen}
+        onOpenChange={setBookViewOpen}
+      />
+
       <LightboxModal
         photos={photos}
         activeIndex={lightboxIndex}
-        onClose={() => setLightboxIndex(null)}
+        onClose={() => {
+          setLightboxIndex(null);
+          setSlideshowActive(false);
+        }}
         onIndexChange={setLightboxIndex}
         mode="guest"
         allowSelection={allowSelection}
         selectionLocked={isSelectionLocked}
         allowDownload={allowDownload}
+        autoPlaySlideshow={slideshowActive}
         isUpdatingStatus={selectionMutation.isPending}
         onUpdateStatus={handleSelectionUpdate}
+      />
+
+      <ComparePhotosDialog
+        photos={photos.filter((p) => selectedForDownload.has(p.id))}
+        open={compareOpen}
+        onOpenChange={setCompareOpen}
+        allowSelection={allowSelection}
+        selectionLocked={isSelectionLocked}
+        onToggleSelectPhoto={handleQuickToggle}
       />
 
       <Dialog open={submitModalOpen} onOpenChange={setSubmitModalOpen}>
