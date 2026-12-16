@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { formatAdminDisplayName } from "@/components/common/PhotographySideDecor";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +21,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getErrorMessage } from "@/lib/api-client";
+import { getErrorMessage, setAuthSession } from "@/lib/api-client";
 import { loginSchema, type LoginFormValues } from "@/schemas/auth.schema";
 import { authService } from "@/services/auth.service";
 
@@ -48,9 +49,15 @@ export default function LoginPage() {
       // const response = await authService.login(values);
       // toast.success(`Welcome back, ${response.name}`);
       // router.replace(response.role === "SUPERADMIN" ? "/admin" : "/albums");
-      void values;
-      toast.success("Logged in (bypass mode)");
-      router.replace("/admin");
+      const isSuperAdmin = values.email.toLowerCase().includes("superadmin");
+      const displayName = formatAdminDisplayName({ email: values.email });
+      setAuthSession("bypass-token", {
+        email: values.email,
+        name: displayName,
+        role: isSuperAdmin ? "SUPERADMIN" : "USER",
+      });
+      toast.success(`Welcome to ${displayName}! 💕`);
+      router.replace(isSuperAdmin ? "/admin" : "/albums");
     } catch (error) {
       toast.error(getErrorMessage(error, "Invalid email or password"));
     } finally {
